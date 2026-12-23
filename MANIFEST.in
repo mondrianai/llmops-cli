@@ -1,0 +1,4 @@
+include LICENSE NOTICE THIRD_PARTY_LICENSES.md README.md
+include tests/fake_server.py
+recursive-include docs *.md
+exclude tests/test_docs.py
