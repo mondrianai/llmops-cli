@@ -14,8 +14,8 @@ LLMOps 플랫폼에 배포된 모델을 터미널과 외부 앱에서 사용하�
 
 | 운영체제 | 설치 파일 |
 |---|---|
-| macOS (Apple 칩, Intel) | `llmopscli-0.2.4-macos.pkg` |
-| Windows (x64) | `llmopscli-0.2.4-windows-x64.msi` |
+| macOS (Apple 칩, Intel) | `llmopscli-0.2.5-macos.pkg` |
+| Windows (x64) | `llmopscli-0.2.5-windows-x64.msi` |
 
 새 터미널을 열어 설치를 확인합니다.
 

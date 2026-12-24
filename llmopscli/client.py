@@ -35,10 +35,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """리다이렉트를 따라가지 않는다 — urllib 은 리다이렉트 때 Authorization 헤더를 새 주소로 그대로 보낸다."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401
-        raise urllib.error.HTTPError(
-            req.full_url, code,
-            f"서버가 다른 주소로 넘기려 합니다({newurl}). 토큰 보호를 위해 따라가지 않습니다 — 서버 주소를 그 주소로 바꿔 다시 실행하세요.",
-            headers, fp)
+        err = urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
+        err.newurl = newurl
+        raise err
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect)
@@ -85,11 +84,18 @@ class Client:
             with self._opener.open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
+            newurl = getattr(exc, "newurl", None)
+            if newurl:
+                target = newurl[:-len(path)] if newurl.endswith(path) else newurl
+                raise ApiError(exc.code, f"서버가 다른 주소로 넘기려 합니다({target}). 토큰 보호를 위해 따라가지 않았습니다."
+                                         " 이 주소가 맞으면 서버 주소를 바꿔 다시 실행하세요.") from None
             raw = exc.read()
             try:
                 parsed = json.loads(raw.decode("utf-8", "replace"))
             except ValueError:
                 parsed = raw.decode("utf-8", "replace")
+                if parsed.lstrip().startswith("<"):   # 플랫폼이 아닌 웹 서버의 HTML 오류 화면
+                    parsed = str(exc.reason)
             raise ApiError(exc.code, _detail(parsed), parsed) from None
         except (urllib.error.URLError, OSError) as exc:
             raise ApiError(0, f"서버에 연결하지 못했습니다: {url} ({exc})") from None

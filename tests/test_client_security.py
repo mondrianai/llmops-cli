@@ -20,7 +20,9 @@ class _Redirect(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/"):
             self.send_response(302)
             self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/leak")
+            self.send_header("Content-Type", "text/html")
             self.end_headers()
+            self.wfile.write(b"<html><head><title>Moved</title></head></html>")
         else:
             _Redirect.seen_auth.append(self.headers.get("Authorization"))
             self.send_response(200)
@@ -40,6 +42,40 @@ def test_redirect_not_followed_token_not_forwarded():
             c.me()
         assert ei.value.status == 302
         assert _Redirect.seen_auth == []
+        # 서버가 보낸 HTML 대신 이유와 새 주소를 안내한다
+        assert "다른 주소" in str(ei.value) and "/leak" in str(ei.value)
+        assert "<" not in str(ei.value)
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.parametrize("code,location,expected", [
+    (301, "https://new.example.com/api/auth/me", "https://new.example.com/api"),   # 요청 경로를 뗀 서버 주소를 안내한다
+    (308, "https://new.example.com/api/auth/me", "https://new.example.com/api"),
+    (301, None, "Moved Permanently"),                                             # 새 주소를 안 알려 준 경우
+    (502, None, "Bad Gateway"),
+])
+def test_html_response_is_not_printed(code, location, expected):
+    class Html(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(code)
+            if location:
+                self.send_header("Location", location)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"\r\n<html>\r\n<h1>nginx</h1></html>")
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Html)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(ApiError) as ei:
+            Client(f"http://127.0.0.1:{srv.server_port}/api", token="secret-token").me()
+        assert ei.value.status == code
+        assert expected in str(ei.value) and "<" not in str(ei.value)
+        assert "/auth/me" not in str(ei.value)
     finally:
         srv.shutdown()
 
